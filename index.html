@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>所得税・住民税 概算 (日本 2026)</title>
+<script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen">
+<header class="border-b border-slate-700 px-6 py-4">
+  <h1 class="text-2xl font-bold text-lime-400">所得税・住民税 概算 (日本 2026)</h1>
+  <p class="text-sm text-slate-400">年収 → 給与所得控除 → 各種控除 → 課税所得 → 累進所得税 + 復興2.1% + 住民税10% 概算。</p>
+</header>
+
+<div class="mx-4 mt-3 px-4 py-2 bg-rose-950 border-2 border-rose-600 rounded text-rose-100 font-bold text-sm" role="alert">
+  ⚠ 2026年公知概算ベース。税理士助言ではありません。特殊控除・各種特例（住宅ローン控除等）は別途。娯楽・概算用途のみ。
+</div>
+
+<main class="px-4 py-4 grid grid-cols-1 lg:grid-cols-3 gap-4">
+  <section class="bg-slate-800 p-4 rounded border border-slate-700">
+    <h2 class="text-base font-semibold mb-3 text-lime-300">入力</h2>
+    <div class="space-y-3">
+      <div>
+        <label for="income" class="block text-xs text-slate-400 mb-1">年収 (額面・円)</label>
+        <input type="number" id="income" value="6000000" min="0" step="100000" class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded text-sm" aria-label="年収">
+      </div>
+      <div>
+        <label for="basic" class="block text-xs text-slate-400 mb-1">基礎控除 (円・既定480000)</label>
+        <input type="number" id="basic" value="480000" min="0" step="10000" class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded text-sm" aria-label="基礎控除">
+      </div>
+      <div>
+        <label for="social" class="block text-xs text-slate-400 mb-1">社会保険料控除 (円・概算 年収×14%)</label>
+        <input type="number" id="social" value="840000" min="0" step="10000" class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded text-sm" aria-label="社会保険料控除">
+      </div>
+      <div>
+        <label for="dependents" class="block text-xs text-slate-400 mb-1">扶養家族数</label>
+        <input type="number" id="dependents" value="0" min="0" max="10" class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded text-sm" aria-label="扶養家族数">
+      </div>
+      <div>
+        <label for="otherDed" class="block text-xs text-slate-400 mb-1">その他控除 (生保/医療等・円)</label>
+        <input type="number" id="otherDed" value="0" min="0" step="10000" class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded text-sm" aria-label="その他控除">
+      </div>
+      <div class="pt-3 flex flex-wrap gap-2">
+        <button type="button" id="btn-calc" class="px-3 py-1.5 bg-lime-600 hover:bg-lime-500 rounded text-sm font-bold text-slate-900" aria-label="計算">計算</button>
+        <button type="button" id="btn-save" class="px-3 py-1.5 bg-emerald-700 hover:bg-emerald-600 rounded text-sm" aria-label="履歴保存">保存</button>
+        <button type="button" id="btn-csv" class="px-3 py-1.5 bg-sky-700 hover:bg-sky-600 rounded text-sm" aria-label="CSV">CSV</button>
+        <button type="button" id="btn-auto-social" class="px-3 py-1.5 bg-slate-700 hover:bg-slate-600 rounded text-xs" aria-label="社保概算">社保自動</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="bg-slate-800 p-4 rounded border border-slate-700 lg:col-span-2">
+    <h2 class="text-base font-semibold mb-3 text-lime-300">結果サマリ</h2>
+    <div id="summary" class="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm"></div>
+    <h3 class="text-sm font-semibold mt-4 mb-2 text-slate-300">税内訳 円グラフ</h3>
+    <canvas id="chart" width="400" height="240" class="bg-slate-900 rounded border border-slate-700"></canvas>
+  </section>
+</main>
+
+<section class="px-4 py-2">
+  <h2 class="text-base font-semibold mb-2 text-lime-300">内訳テーブル</h2>
+  <div class="overflow-auto border border-slate-700 rounded">
+    <table class="w-full text-xs font-mono">
+      <thead class="bg-slate-800"><tr><th class="px-2 py-1 text-left">項目</th><th class="px-2 py-1 text-right">金額 (円)</th><th class="px-2 py-1 text-left">補足</th></tr></thead>
+      <tbody id="table-body"></tbody>
+    </table>
+  </div>
+</section>
+
+<section class="px-4 py-2">
+  <h2 class="text-base font-semibold mb-2 text-lime-300">所得税累進ブラケット (公知)</h2>
+  <div class="overflow-auto border border-slate-700 rounded">
+    <table class="w-full text-xs font-mono">
+      <thead class="bg-slate-800"><tr><th class="px-2 py-1 text-left">課税所得</th><th class="px-2 py-1 text-right">税率</th><th class="px-2 py-1 text-right">控除額</th></tr></thead>
+      <tbody>
+        <tr class="bg-slate-900"><td class="px-2 py-1">〜195万円</td><td class="px-2 py-1 text-right">5%</td><td class="px-2 py-1 text-right">0</td></tr>
+        <tr class="bg-slate-800"><td class="px-2 py-1">〜330万円</td><td class="px-2 py-1 text-right">10%</td><td class="px-2 py-1 text-right">97,500</td></tr>
+        <tr class="bg-slate-900"><td class="px-2 py-1">〜695万円</td><td class="px-2 py-1 text-right">20%</td><td class="px-2 py-1 text-right">427,500</td></tr>
+        <tr class="bg-slate-800"><td class="px-2 py-1">〜900万円</td><td class="px-2 py-1 text-right">23%</td><td class="px-2 py-1 text-right">636,000</td></tr>
+        <tr class="bg-slate-900"><td class="px-2 py-1">〜1800万円</td><td class="px-2 py-1 text-right">33%</td><td class="px-2 py-1 text-right">1,536,000</td></tr>
+        <tr class="bg-slate-800"><td class="px-2 py-1">〜4000万円</td><td class="px-2 py-1 text-right">40%</td><td class="px-2 py-1 text-right">2,796,000</td></tr>
+        <tr class="bg-slate-900"><td class="px-2 py-1">4000万円超</td><td class="px-2 py-1 text-right">45%</td><td class="px-2 py-1 text-right">4,796,000</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="px-4 py-2">
+  <h2 class="text-base font-semibold mb-2 text-lime-300">履歴 (最大 20 件)</h2>
+  <div id="history-list" class="space-y-1 max-h-48 overflow-auto"></div>
+  <button type="button" id="btn-clear-history" class="mt-2 px-3 py-1 bg-rose-800 hover:bg-rose-700 rounded text-xs" aria-label="履歴クリア">履歴クリア</button>
+</section>
+
+<div id="toast" class="fixed bottom-4 right-4 bg-lime-700 px-4 py-2 rounded shadow-lg text-sm opacity-0 transition-opacity pointer-events-none">通知</div>
+
+<footer class="px-6 py-3 text-xs text-slate-500 border-t border-slate-700 mt-4">
+  静的 SPA・Tailwind CDN のみ・外部送信ゼロ・2026年公知数値ベース・娯楽/概算用途
+</footer>
+
+<script>
+'use strict';
+const STORAGE_KEY = 'app686-history';
+const DRAFT_KEY = 'app686-draft';
+const MAX_HISTORY = 20;
+const el = (id) => document.getElementById(id);
+
+function fmt(n) { return Math.round(n).toLocaleString('ja-JP'); }
+function showToast(msg) { const t = el('toast'); t.textContent = msg; t.style.opacity = '1'; setTimeout(() => { t.style.opacity = '0'; }, 1500); }
+
+// 給与所得控除 (公知概算 2026)
+function salaryDeduction(income) {
+  if (income <= 1625000) return 550000;
+  if (income <= 1800000) return income * 0.4 - 100000;
+  if (income <= 3600000) return income * 0.3 + 80000;
+  if (income <= 6600000) return income * 0.2 + 440000;
+  if (income <= 8500000) return income * 0.1 + 1100000;
+  return 1950000;
+}
+
+// 所得税累進
+function incomeTax(taxable) {
+  const brackets = [
+    [1950000, 0.05, 0],
+    [3300000, 0.10, 97500],
+    [6950000, 0.20, 427500],
+    [9000000, 0.23, 636000],
+    [18000000, 0.33, 1536000],
+    [40000000, 0.40, 2796000],
+    [Infinity, 0.45, 4796000]
+  ];
+  for (const [cap, rate, ded] of brackets) {
+    if (taxable <= cap) return Math.max(0, taxable * rate - ded);
+  }
+  return 0;
+}
+
+let lastResult = null;
+
+function calc() {
+  const income = parseFloat(el('income').value) || 0;
+  const basic = parseFloat(el('basic').value) || 0;
+  const social = parseFloat(el('social').value) || 0;
+  const dependents = parseInt(el('dependents').value) || 0;
+  const otherDed = parseFloat(el('otherDed').value) || 0;
+  const depDed = dependents * 380000; // 一般扶養控除 概算
+
+  const salDed = salaryDeduction(income);
+  const salaryIncome = Math.max(0, income - salDed); // 給与所得
+  const totalDed = basic + social + depDed + otherDed;
+  const taxable = Math.max(0, Math.floor((salaryIncome - totalDed) / 1000) * 1000);
+
+  const tax = incomeTax(taxable);
+  const reconst = tax * 0.021;
+  const incomeTaxTotal = tax + reconst;
+
+  // 住民税概算 (基礎控除は所得税より若干低いが簡易: 課税所得の10% + 均等割5000円)
+  const residentTaxable = Math.max(0, salaryIncome - (totalDed - 50000)); // 簡易調整
+  const residentTax = residentTaxable * 0.10 + 5000;
+
+  const totalTax = incomeTaxTotal + residentTax;
+  const takeHome = income - totalTax - social;
+  const effectiveRate = income > 0 ? (totalTax / income) * 100 : 0;
+
+  lastResult = {
+    income, salDed, salaryIncome, basic, social, depDed, otherDed, totalDed,
+    taxable, tax, reconst, incomeTaxTotal, residentTax, totalTax, takeHome, effectiveRate, dependents
+  };
+  renderResult();
+  try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ income, basic, social, dependents, otherDed })); } catch (e) {}
+}
+
+function renderResult() {
+  if (!lastResult) return;
+  const r = lastResult;
+  const items = [
+    { label: '所得税 + 復興税', val: fmt(r.incomeTaxTotal) + ' 円', color: 'text-rose-300' },
+    { label: '住民税 (概算)', val: fmt(r.residentTax) + ' 円', color: 'text-amber-300' },
+    { label: '実効税率', val: r.effectiveRate.toFixed(2) + ' %', color: 'text-fuchsia-300' },
+    { label: '手取り (税後・社保差引)', val: fmt(r.takeHome) + ' 円', color: 'text-lime-300' }
+  ];
+  const sum = el('summary'); sum.innerHTML = '';
+  items.forEach(it => {
+    const d = document.createElement('div');
+    d.className = 'bg-slate-900 p-3 rounded border border-slate-700';
+    d.innerHTML = `<div class="text-xs text-slate-400">${it.label}</div><div class="text-base font-bold ${it.color}">${it.val}</div>`;
+    sum.appendChild(d);
+  });
+
+  const breakdown = [
+    ['年収 (額面)', r.income, '入力'],
+    ['給与所得控除', -r.salDed, '公知概算 2026'],
+    ['給与所得', r.salaryIncome, ''],
+    ['基礎控除', -r.basic, ''],
+    ['社会保険料控除', -r.social, ''],
+    ['扶養控除', -r.depDed, `${r.dependents}人 × 38万`],
+    ['その他控除', -r.otherDed, ''],
+    ['課税所得 (千円未満切捨)', r.taxable, ''],
+    ['所得税', r.tax, '累進'],
+    ['復興特別所得税', r.reconst, '所得税 × 2.1%'],
+    ['住民税 (概算)', r.residentTax, '課税所得 × 10% + 均等割5000'],
+    ['税額合計', r.totalTax, ''],
+    ['手取り', r.takeHome, '年収 - 税 - 社保']
+  ];
+  const tb = el('table-body'); tb.innerHTML = '';
+  breakdown.forEach((row, i) => {
+    const tr = document.createElement('tr');
+    tr.className = i % 2 ? 'bg-slate-900' : 'bg-slate-800';
+    const negClass = row[1] < 0 ? 'text-rose-300' : 'text-lime-300';
+    tr.innerHTML = `<td class="px-2 py-1">${row[0]}</td><td class="px-2 py-1 text-right ${negClass}">${fmt(row[1])}</td><td class="px-2 py-1 text-slate-400">${row[2]}</td>`;
+    tb.appendChild(tr);
+  });
+
+  drawPie();
+}
+
+function drawPie() {
+  const canvas = el('chart'); const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+  ctx.clearRect(0, 0, W, H); ctx.fillStyle = '#0f172a'; ctx.fillRect(0, 0, W, H);
+  if (!lastResult) return;
+  const r = lastResult;
+  const parts = [
+    { label: '手取り', val: Math.max(0, r.takeHome), color: '#84cc16' },
+    { label: '社保', val: r.social, color: '#64748b' },
+    { label: '所得税+復興', val: r.incomeTaxTotal, color: '#f43f5e' },
+    { label: '住民税', val: r.residentTax, color: '#f59e0b' }
+  ];
+  const total = parts.reduce((s, p) => s + p.val, 0);
+  if (total <= 0) return;
+  const cx = 120, cy = 120, R = 90;
+  let acc = -Math.PI / 2;
+  parts.forEach(p => {
+    const angle = (p.val / total) * Math.PI * 2;
+    ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, R, acc, acc + angle); ctx.closePath();
+    ctx.fillStyle = p.color; ctx.fill();
+    acc += angle;
+  });
+  // 凡例
+  ctx.font = '12px sans-serif';
+  parts.forEach((p, i) => {
+    const y = 30 + i * 24;
+    ctx.fillStyle = p.color; ctx.fillRect(240, y, 14, 14);
+    ctx.fillStyle = '#e2e8f0'; ctx.fillText(p.label, 260, y + 11);
+    ctx.fillStyle = '#94a3b8'; ctx.fillText(((p.val / total) * 100).toFixed(1) + '%', 330, y + 11);
+  });
+}
+
+function exportCsv() {
+  if (!lastResult) { showToast('先に計算'); return; }
+  const r = lastResult;
+  const rows = [
+    ['項目', '金額'],
+    ['年収', r.income], ['給与所得控除', -r.salDed], ['給与所得', r.salaryIncome],
+    ['基礎控除', -r.basic], ['社会保険料控除', -r.social], ['扶養控除', -r.depDed], ['その他控除', -r.otherDed],
+    ['課税所得', r.taxable], ['所得税', Math.round(r.tax)], ['復興税', Math.round(r.reconst)],
+    ['住民税', Math.round(r.residentTax)], ['税額合計', Math.round(r.totalTax)],
+    ['手取り', Math.round(r.takeHome)], ['実効税率(%)', r.effectiveRate.toFixed(2)]
+  ];
+  const csv = rows.map(r => r.join(',')).join('\n');
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'tax-jp.csv';
+  document.body.appendChild(a); a.click(); a.remove(); showToast('CSV ダウンロード');
+}
+
+function loadHistory() { try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'); } catch (e) { return []; } }
+function saveHistory(arr) { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(arr.slice(0, MAX_HISTORY))); } catch (e) {} }
+function renderHistory() {
+  const list = loadHistory(); const wrap = el('history-list'); wrap.innerHTML = '';
+  if (list.length === 0) { wrap.innerHTML = '<p class="text-xs text-slate-500">履歴なし</p>'; return; }
+  list.forEach((h, i) => {
+    const div = document.createElement('div');
+    div.className = 'flex items-center gap-2 bg-slate-800 px-2 py-1 rounded text-xs';
+    const span = document.createElement('span'); span.className = 'flex-1 text-slate-300';
+    span.textContent = `[${h.t}] 年収${h.income.toLocaleString()} → 税${Math.round(h.totalTax).toLocaleString()}円 / 手取${Math.round(h.takeHome).toLocaleString()}円 (実効${h.effectiveRate.toFixed(1)}%)`;
+    const btn = document.createElement('button');
+    btn.type = 'button'; btn.className = 'px-2 py-0.5 bg-lime-700 hover:bg-lime-600 rounded'; btn.textContent = '読込';
+    btn.setAttribute('aria-label', `履歴 ${i + 1} 読込`);
+    btn.addEventListener('click', () => {
+      el('income').value = h.income; el('basic').value = h.basic; el('social').value = h.social;
+      el('dependents').value = h.dependents; el('otherDed').value = h.otherDed; calc(); showToast('読込');
+    });
+    div.append(span, btn); wrap.appendChild(div);
+  });
+}
+
+el('btn-calc').addEventListener('click', calc);
+el('btn-auto-social').addEventListener('click', () => {
+  const inc = parseFloat(el('income').value) || 0;
+  el('social').value = Math.round(inc * 0.14);
+  calc(); showToast('社保概算 14% を設定');
+});
+el('btn-save').addEventListener('click', () => {
+  if (!lastResult) { showToast('先に計算'); return; }
+  const r = lastResult;
+  const item = { t: new Date().toLocaleString('ja-JP'), income: r.income, basic: r.basic, social: r.social, dependents: r.dependents, otherDed: r.otherDed, totalTax: r.totalTax, takeHome: r.takeHome, effectiveRate: r.effectiveRate };
+  const list = loadHistory(); list.unshift(item); saveHistory(list); renderHistory(); showToast('保存');
+});
+el('btn-csv').addEventListener('click', exportCsv);
+el('btn-clear-history').addEventListener('click', () => { if (confirm('履歴削除？')) { saveHistory([]); renderHistory(); showToast('削除'); } });
+['income', 'basic', 'social', 'dependents', 'otherDed'].forEach(id => el(id).addEventListener('input', calc));
+
+try {
+  const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null');
+  if (d) { ['income', 'basic', 'social', 'dependents', 'otherDed'].forEach(k => { if (d[k] !== undefined) el(k).value = d[k]; }); }
+} catch (e) {}
+calc(); renderHistory();
+</script>
+</body>
+</html>
